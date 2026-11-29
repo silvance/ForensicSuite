@@ -189,7 +189,11 @@ def extract_payload(
     real progress bar over a multi-GB payload. Member names are
     validated against path traversal -- an archive is an input like
     any other, even one we built ourselves.
+
+    Any bundle directory already sitting in ``dest`` is removed first
+    (see :func:`_clear_stale_extraction`).
     """
+    _clear_stale_extraction(dest / BUNDLE_DIRNAME)
     members = zf.infolist()
     total = len(members)
     dest_resolved = dest.resolve()
@@ -206,6 +210,37 @@ def extract_payload(
         msg = f"Payload did not contain a {BUNDLE_DIRNAME}/ directory"
         raise zipfile.BadZipFile(msg)
     return bundle_dir
+
+
+class StaleExtractionError(OSError):
+    """Leftovers of an earlier, interrupted setup could not be removed."""
+
+
+def _clear_stale_extraction(bundle_dir: Path) -> None:
+    """Remove a bundle directory left behind by an interrupted setup.
+
+    The cache is normally deleted after the installer runs, but a setup
+    that was killed half-way (window closed, antivirus, power) leaves
+    it behind. Extracting a DIFFERENT version over those leftovers
+    produces a tree with files the new payload's manifest has never
+    heard of -- and the installer's integrity check then rejects the
+    bundle as "corrupt or tampered" on every subsequent run, with
+    nothing the operator does (re-download, reboot) making any
+    difference. Starting from an empty directory makes each run
+    independent of the last one.
+    """
+    if not bundle_dir.exists():
+        return
+    try:
+        shutil.rmtree(bundle_dir)
+    except OSError as exc:
+        msg = (
+            f"Could not clear files left over from an earlier, interrupted setup:\n"
+            f"{bundle_dir}\n\n{exc}\n\n"
+            "Close anything using that folder (or restart the computer), "
+            "delete it, and run setup again."
+        )
+        raise StaleExtractionError(msg) from exc
 
 
 def cleanup_extraction(dest: Path) -> None:
