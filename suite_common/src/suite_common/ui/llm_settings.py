@@ -32,11 +32,11 @@ from PySide6.QtWidgets import (
 )
 
 from suite_common.llm import (
-    DEFAULT_LLM_BASE_URL,
-    DEFAULT_LLM_MODEL,
     DEFAULT_LLM_TIMEOUT_S,
     LLMClient,
     LLMError,
+    default_llm_base_url,
+    default_llm_model,
     list_available_models,
 )
 
@@ -154,7 +154,7 @@ class LlmSettingsGroup(QGroupBox):
         self._models_thread: QThread | None = None
 
         self._base_url_edit = QLineEdit(config.llm_base_url, self)
-        self._base_url_edit.setPlaceholderText(DEFAULT_LLM_BASE_URL)
+        self._base_url_edit.setPlaceholderText(default_llm_base_url())
 
         self._model_edit = QComboBox(self)
         self._model_edit.setEditable(True)
@@ -162,7 +162,7 @@ class LlmSettingsGroup(QGroupBox):
         self._model_edit.setEditText(config.llm_model)
         line_edit = self._model_edit.lineEdit()
         if line_edit is not None:
-            line_edit.setPlaceholderText(DEFAULT_LLM_MODEL)
+            line_edit.setPlaceholderText(default_llm_model())
 
         # One-liner status under the Model field. Populated by the
         # background model-list fetch when the endpoint is unreachable
@@ -207,9 +207,16 @@ class LlmSettingsGroup(QGroupBox):
     # -------------------------------------------------------------- API
 
     def commit(self) -> None:
-        """Write the current widget values back to the config object."""
-        self._config.llm_base_url = self._base_url_edit.text().strip() or DEFAULT_LLM_BASE_URL
-        self._config.llm_model = self._model_edit.currentText().strip() or DEFAULT_LLM_MODEL
+        """Write the current widget values back to the config object.
+
+        A blank Base URL / Model is passed through as blank: the config
+        setters store that as "no override", so the field keeps
+        following the effective default (launcher choice, else the
+        bundle's own endpoint and model) instead of freezing whatever
+        the default happened to be on the day the dialog was saved.
+        """
+        self._config.llm_base_url = self._base_url_edit.text().strip()
+        self._config.llm_model = self._model_edit.currentText().strip()
         self._config.llm_timeout_s = float(self._timeout_spin.value())
         self._config.llm_api_key = self._api_key_edit.text().strip() or None
 
@@ -233,8 +240,8 @@ class LlmSettingsGroup(QGroupBox):
     def _on_test_connection(self) -> None:
         if self._test_thread is not None:
             return  # already running
-        base_url = self._base_url_edit.text().strip() or DEFAULT_LLM_BASE_URL
-        model = self._model_edit.currentText().strip() or DEFAULT_LLM_MODEL
+        base_url = self._base_url_edit.text().strip() or default_llm_base_url()
+        model = self._model_edit.currentText().strip() or default_llm_model()
         timeout = float(self._timeout_spin.value())
         api_key = self._api_key_edit.text().strip() or None
 
@@ -278,7 +285,7 @@ class LlmSettingsGroup(QGroupBox):
     def _refresh_model_options(self) -> None:
         if self._models_thread is not None:
             return  # already running
-        base_url = self._base_url_edit.text().strip() or DEFAULT_LLM_BASE_URL
+        base_url = self._base_url_edit.text().strip() or default_llm_base_url()
         api_key = self._api_key_edit.text().strip() or None
 
         worker = _ModelListFetch(base_url=base_url, api_key=api_key)
@@ -297,7 +304,7 @@ class LlmSettingsGroup(QGroupBox):
     def _on_models_fetched(self, ids: list[str], error: str) -> None:
         self._models_thread = None
         self._models_worker = None
-        base_url = self._base_url_edit.text().strip() or DEFAULT_LLM_BASE_URL
+        base_url = self._base_url_edit.text().strip() or default_llm_base_url()
         if error:
             self._model_status.setText(
                 f"Couldn't list models from {base_url} — {error}. "

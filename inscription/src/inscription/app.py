@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
+from suite_common import ollama_runtime
 from suite_common.ui import worker_registry
 
 from inscription import __version__
@@ -85,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
 
     rc = app.exec()
     logger.info("Inscription exited with code %d", rc)
+    # If this app started the bundled AI engine, stop it: a server left
+    # running after its app closed keeps the install folder's files
+    # open (blocking upgrades) for no one's benefit. Must come before
+    # the worker backstop below, which may hard-exit the process.
+    ollama_runtime.stop_owned_server()
     # Backstop against zombie processes: a cancelled rewrite /
     # transcription lets its worker run on in the background by design,
     # but once the event loop is done nothing may keep a headless (and,

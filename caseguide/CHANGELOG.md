@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI features no longer depend on the launcher.** CaseGuide now finds
+  the Ollama runtime and model store bundled next to it, targets its
+  dedicated port, defaults to a model that is actually in the bundle,
+  and starts the server on first AI use (stopping it again on exit).
+  Previously only `start-suite.ps1` knew any of that and handed it
+  over through environment variables, so an app started any other way
+  -- a taskbar pin, a double-click on the `.exe` -- pointed at a
+  built-in default model the bundle never shipped and at a server
+  nobody had started. The launcher's choices still win when present.
+
 - **Schema-version refuse-on-future.** Loading a `suggestions.json`
   written by a newer CaseGuide build now raises explicitly rather
   than best-effort parsing with current-version defaults. CaseGuide

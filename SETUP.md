@@ -116,8 +116,10 @@ is optional and needs a running OpenAI-compatible endpoint. Fastest path:
 
 ```powershell
 # Install Ollama, then:
-ollama pull granite3.3:8b
+ollama pull gemma4:latest
 ```
 
-Ollama exposes `http://localhost:11434/v1` — that is Inscription's default.
-Change model/endpoint in `%LOCALAPPDATA%\Inscription\config.ini`.
+Ollama exposes `http://localhost:11434/v1`, and `gemma4:latest` on that
+endpoint is the built-in default for both Inscription and CaseGuide.
+Any other model works too -- pull it, then pick it under
+Edit → Settings (the Model dropdown lists what the server has).

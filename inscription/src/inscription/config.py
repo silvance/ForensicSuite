@@ -13,16 +13,6 @@ from PySide6.QtCore import QByteArray, QSettings
 
 from inscription.paths import CONFIG_FILE, WORKSPACE_DIR
 
-#: Env var the air-gapped launcher sets to share one model choice across
-#: the suite. Empty string is treated as "not set" so a stale unset
-#: shell variable doesn't accidentally override the bundled default.
-_ENV_SUITE_LLM_MODEL: Final = "SUITE_LLM_MODEL"
-#: Env var the air-gapped launcher sets to point apps at the bundled
-#: Ollama instance (which lives on a non-default port -- 11435 -- so
-#: it never collides with a system-wide Ollama). Same empty-string
-#: semantics as SUITE_LLM_MODEL.
-_ENV_SUITE_LLM_BASE_URL: Final = "SUITE_LLM_BASE_URL"
-
 _K_WINDOW_GEOMETRY: Final = "window/geometry"
 _K_WINDOW_STATE: Final = "window/state"
 _K_WORKSPACE_ROOT: Final = "storage/workspace_root"
@@ -46,9 +36,18 @@ from suite_common.llm import (  # noqa: E402
     DEFAULT_LLM_BASE_URL,
     DEFAULT_LLM_MODEL,
     DEFAULT_LLM_TIMEOUT_S,
+    ENV_SUITE_LLM_BASE_URL,
+    ENV_SUITE_LLM_MODEL,
     llm_setting_to_store,
     resolve_llm_setting,
 )
+
+#: Env vars the launcher script sets to share one endpoint / model
+#: choice across the suite. Optional since the apps learned to find
+#: the bundled runtime themselves (suite_common.ollama_runtime); an
+#: empty value counts as unset.
+_ENV_SUITE_LLM_MODEL: Final = ENV_SUITE_LLM_MODEL
+_ENV_SUITE_LLM_BASE_URL: Final = ENV_SUITE_LLM_BASE_URL
 
 
 class Config:
