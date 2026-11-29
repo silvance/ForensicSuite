@@ -57,6 +57,7 @@ Two top-level pipelines: **build the apps** and **build the air-gapped bundle**.
 |---|---|---|
 | `build.sh` / `build.ps1` | Runs PyInstaller for each app; drops one-folder bundles into `<app>/dist/`. **Does not** bundle Ollama or models. | You want a runnable `.exe` / ELF for local testing, no air-gap concerns. |
 | `scripts/run-all-tests.sh` / `.ps1` | Runs `pytest` against all four packages in sequence. | Anytime you want a quick green/red across the whole repo. |
+| `scripts/self-test-install.ps1` | Starts each **installed** app with the hidden `--self-test` flag (full start-up, then exit 0) and reports any that fail, with the traceback. | CI runs it on a Windows runner for every PR and before every release. Run it by hand when an install "won't open". |
 
 ### Build the air-gapped bundle (build operator)
 

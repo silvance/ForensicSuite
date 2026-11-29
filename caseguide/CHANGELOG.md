@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   -- a taskbar pin, a double-click on the `.exe` -- pointed at a
   built-in default model the bundle never shipped and at a server
   nobody had started. The launcher's choices still win when present.
+- **Hidden `--self-test` flag.** Runs the normal start-up, then exits
+  0 (or exits 1 with a traceback report). CI uses it to start the
+  *installed* Windows executable on every pull request.
 
 - **Schema-version refuse-on-future.** Loading a `suggestions.json`
   written by a newer CaseGuide build now raises explicitly rather
