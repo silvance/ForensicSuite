@@ -19,7 +19,9 @@ import os
 import socket
 import urllib.error
 import urllib.request
-from typing import Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
+
+from suite_common import ollama_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -33,17 +35,21 @@ class ChatClient(Protocol):
 
 DEFAULT_TEMPERATURE = 0.2
 
-#: Default LLM endpoint — a local Ollama install on its standard port.
-#: The air-gapped bundle's start-suite.ps1 sets SUITE_LLM_BASE_URL to
-#: 11435 (its dedicated port) which each app's config layer prefers
-#: over this default. Inscription and CaseGuide ship the same value
-#: so a forensic operator's settings round-trip identically across
-#: the two tools.
+#: Env vars the launcher script exports for the apps it starts. Still
+#: honoured (and still win over the bundle lookup below), but no longer
+#: required: see :mod:`suite_common.ollama_runtime`.
+ENV_SUITE_LLM_BASE_URL: Final = "SUITE_LLM_BASE_URL"
+ENV_SUITE_LLM_MODEL: Final = "SUITE_LLM_MODEL"
+
+#: Built-in LLM endpoint -- a local Ollama install on its standard
+#: port. Used from a source checkout and on installs with no bundled
+#: runtime; a bundle that ships one is preferred (see
+#: :func:`effective_llm_default`).
 DEFAULT_LLM_BASE_URL = "http://localhost:11434/v1"
 
-#: Default model tag pulled by the air-gapped bundle and used by both
-#: the rewrite (Inscription) and refine (CaseGuide) flows when nothing
-#: more specific is configured.
+#: Built-in model tag for the rewrite (Inscription) and refine
+#: (CaseGuide) flows when neither the operator, the launcher, nor the
+#: bundle's model store names one.
 DEFAULT_LLM_MODEL = "gemma4:latest"
 
 #: HTTP read timeout for chat-completions calls. Local CPU-only models
@@ -53,17 +59,49 @@ DEFAULT_LLM_MODEL = "gemma4:latest"
 DEFAULT_LLM_TIMEOUT_S = 600.0
 
 
+def _bundle_default(env_var: str) -> str | None:
+    """What the bundle this app is running from says, if anything."""
+    if env_var == ENV_SUITE_LLM_BASE_URL:
+        return ollama_runtime.default_base_url()
+    if env_var == ENV_SUITE_LLM_MODEL:
+        return ollama_runtime.default_model()
+    return None
+
+
 def effective_llm_default(env_var: str, builtin_default: str) -> str:
     """The value an app uses when the operator hasn't chosen one.
 
-    The air-gapped launcher exports ``SUITE_LLM_MODEL`` /
-    ``SUITE_LLM_BASE_URL`` for the bundled Ollama; blank counts as unset.
+    Resolution order:
+
+    1. The launcher's env var (``SUITE_LLM_MODEL`` /
+       ``SUITE_LLM_BASE_URL``); blank counts as unset. This is the
+       operator's per-session pick from the launcher menu.
+    2. The bundle the app is running from: its dedicated Ollama
+       endpoint, and the first model actually present in its store.
+       This is what makes an app started WITHOUT the launcher -- a
+       taskbar pin, a double-click on the .exe -- behave the same as
+       one started from it, instead of pointing at a built-in default
+       model the bundle never shipped.
+    3. The built-in default.
     """
-    return os.environ.get(env_var, "").strip() or builtin_default
+    from_env = os.environ.get(env_var, "").strip()
+    if from_env:
+        return from_env
+    return _bundle_default(env_var) or builtin_default
+
+
+def default_llm_base_url() -> str:
+    """Effective default endpoint for this process (see above)."""
+    return effective_llm_default(ENV_SUITE_LLM_BASE_URL, DEFAULT_LLM_BASE_URL)
+
+
+def default_llm_model() -> str:
+    """Effective default model for this process (see above)."""
+    return effective_llm_default(ENV_SUITE_LLM_MODEL, DEFAULT_LLM_MODEL)
 
 
 def resolve_llm_setting(stored: object, *, env_var: str, builtin_default: str) -> str:
-    """Pick between a value saved in Settings and the launcher's default.
+    """Pick between a value saved in Settings and the effective default.
 
     An explicit operator choice wins over the launcher -- EXCEPT a saved
     value equal to the built-in default, which is treated as unset.
@@ -118,6 +156,19 @@ class LLMRequestError(LLMError):
 
 class LLMResponseError(LLMError):
     """The endpoint responded but the body wasn't a usable chat completion."""
+
+
+def _ensure_bundled_server(base_url: str) -> None:
+    """Start the bundled Ollama if ``base_url`` addresses it and it's down.
+
+    A no-op for every other endpoint. Start-up failures surface as
+    :class:`LLMRequestError` so callers' existing error handling shows
+    them like any other "couldn't reach the model" failure.
+    """
+    try:
+        ollama_runtime.ensure_server(base_url)
+    except ollama_runtime.BundledOllamaError as exc:
+        raise LLMRequestError(str(exc)) from exc
 
 
 class LLMClient:
@@ -180,6 +231,7 @@ class LLMClient:
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 
+        _ensure_bundled_server(self._base_url)
         url = f"{self._base_url}/chat/completions"
         req = urllib.request.Request(
             url,
@@ -248,6 +300,7 @@ def list_available_models(
     base_url: str,
     timeout_s: float = 5.0,
     api_key: str | None = None,
+    autostart: bool = True,
 ) -> list[str]:
     """Return the model IDs the endpoint advertises.
 
@@ -255,6 +308,10 @@ def list_available_models(
     and OpenAI all expose. Returns sorted ``model:tag`` strings on success;
     raises :class:`LLMError` on connection / HTTP / parse failures so the
     caller can decide whether to fall back to free-text entry.
+
+    ``autostart`` starts the bundled Ollama first when ``base_url``
+    addresses it and it is down -- which can block for a cold start,
+    so GUI-thread callers pass ``False``.
     """
     if not base_url:
         msg = "LLM base_url is empty"
@@ -266,6 +323,8 @@ def list_available_models(
         msg = f"LLM timeout_s must be > 0 (got {timeout_s})"
         raise LLMConfigError(msg)
 
+    if autostart:
+        _ensure_bundled_server(base_url)
     url = f"{base_url.rstrip('/')}/models"
     headers = {"Accept": "application/json"}
     if api_key:
@@ -334,7 +393,9 @@ def available_models_hint(base_url: str, *, timeout_s: float = 2.0) -> str:
     the short timeout keeps a GUI-thread caller responsive.
     """
     try:
-        models = list_available_models(base_url=base_url, timeout_s=timeout_s)
+        # autostart=False: this runs on the GUI thread inside an error
+        # path; it must never sit through a server cold start.
+        models = list_available_models(base_url=base_url, timeout_s=timeout_s, autostart=False)
     except Exception:  # noqa: BLE001 - best-effort hint; never raise from error paths
         return ""
     if not models:

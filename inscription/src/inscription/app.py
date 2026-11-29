@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
+from suite_common import ollama_runtime, self_test
 from suite_common.ui import worker_registry
 
 from inscription import __version__
@@ -53,6 +54,7 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         ),
     )
     parser.add_argument("--version", action="version", version=f"Inscription {__version__}")
+    self_test.add_argument(parser)
     # First arg is the program name; argparse expects the args to follow.
     return parser.parse_known_args(argv[1:])
 
@@ -76,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
     # Qt expects argv[0] to be the program name; rebuild from our remainder.
     qt_argv = [argv[0], *remaining]
     app = QApplication(qt_argv)
+    if args.self_test:
+        # Build check (CI runs the installed exe this way): start up
+        # for real, then exit 0 after a couple of seconds.
+        self_test.arm(app)
     app.setStyle("Fusion")
     palette = apply_global_style(app)
     app.setWindowIcon(build_app_icon(palette))
@@ -85,6 +91,11 @@ def main(argv: list[str] | None = None) -> int:
 
     rc = app.exec()
     logger.info("Inscription exited with code %d", rc)
+    # If this app started the bundled AI engine, stop it: a server left
+    # running after its app closed keeps the install folder's files
+    # open (blocking upgrades) for no one's benefit. Must come before
+    # the worker backstop below, which may hard-exit the process.
+    ollama_runtime.stop_owned_server()
     # Backstop against zombie processes: a cancelled rewrite /
     # transcription lets its worker run on in the background by design,
     # but once the event loop is done nothing may keep a headless (and,

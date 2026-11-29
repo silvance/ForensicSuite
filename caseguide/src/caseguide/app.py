@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication
+from suite_common import ollama_runtime, self_test
 from suite_common.ui import worker_registry
 
 from caseguide import __version__
@@ -42,6 +43,7 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         ),
     )
     parser.add_argument("--version", action="version", version=f"CaseGuide {__version__}")
+    self_test.add_argument(parser)
     return parser.parse_known_args(argv[1:])
 
 
@@ -61,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
 
     qt_argv = [argv[0], *remaining]
     app = QApplication(qt_argv)
+    if args.self_test:
+        # Build check (CI runs the installed exe this way): start up
+        # for real, then exit 0 after a couple of seconds.
+        self_test.arm(app)
     app.setStyle("Fusion")
     palette = apply_global_style(app)
     app.setWindowIcon(build_app_icon(palette))
@@ -68,6 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     MainWindow(case_dir=args.case_dir)
     rc = app.exec()
     logger.info("CaseGuide exited with code %d", rc)
+    # If this app started the bundled AI engine, stop it: a server left
+    # running after its app closed keeps the install folder's files
+    # open (blocking upgrades) for no one's benefit. Must come before
+    # the worker backstop below, which may hard-exit the process.
+    ollama_runtime.stop_owned_server()
     # Backstop against zombie processes: a cancelled LLM refine lets its
     # worker run on by design, but nothing may keep a headless (and,
     # under the air-gapped launcher, elevated) CaseGuide.exe alive after

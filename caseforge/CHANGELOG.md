@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hidden `--self-test` flag.** Runs the normal start-up, then exits
+  0 (or exits 1 with a traceback report). CI uses it to start the
+  *installed* Windows executable on every pull request.
+
 - **Launch Whispr.** Case menu + Settings path field for the Whispr
   audio-transcription GUI (silvance/whisper.py — local Whisper with
   speaker diarization). Resolves like the other sibling tools:

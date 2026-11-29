@@ -142,6 +142,31 @@ def test_extract_writes_bundle_and_reports_progress(tmp_path: Path) -> None:
     assert ticks[-1][0] == ticks[-1][1]  # completed
 
 
+def test_extract_discards_leftovers_of_an_interrupted_earlier_setup(tmp_path: Path) -> None:
+    """A setup killed half-way leaves its extraction cache behind. A
+    later version extracted over it must not inherit files its own
+    manifest doesn't list -- the installer rejects such a tree as
+    "corrupt or tampered" on every run, forever."""
+    cache = tmp_path / "cache"
+    stale = cache / BUNDLE_DIRNAME / "Inscription" / "_internal" / "removed_in_new_version.dll"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old")
+    unrelated = cache / "not-ours.txt"
+    unrelated.write_text("keep", encoding="utf-8")
+
+    exe = _make_single_exe(tmp_path / "Setup.exe")
+    with open_payload(exe) as zf:
+        bundle = extract_payload(zf, cache)
+
+    assert not stale.exists()
+    assert sorted(p.name for p in bundle.rglob("*") if p.is_file()) == [
+        "Install-Suite.cmd",
+        "start-suite.ps1",
+        "version.json",
+    ]
+    assert unrelated.exists(), "only the bundle directory is ours to delete"
+
+
 def test_extract_rejects_path_traversal_members(tmp_path: Path) -> None:
     """A member like ``../../evil`` must abort extraction, not write
     outside the cache. Our own build writes clean names, but archives

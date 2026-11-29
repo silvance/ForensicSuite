@@ -80,6 +80,12 @@ jobs:
           }
           Write-Host "Smoke install OK: bundle verified and installed to $target"
 
+      # Files being present says nothing about whether they run. Start
+      # each installed app before anything is published.
+      - name: Start each installed app (--self-test)
+        shell: pwsh
+        run: .\scripts\self-test-install.ps1 -InstallRoot "$env:RUNNER_TEMP\install-test"
+
       - name: Build payload zip + offline Setup.exe
         shell: pwsh
         run: |

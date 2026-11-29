@@ -57,6 +57,7 @@ Two top-level pipelines: **build the apps** and **build the air-gapped bundle**.
 |---|---|---|
 | `build.sh` / `build.ps1` | Runs PyInstaller for each app; drops one-folder bundles into `<app>/dist/`. **Does not** bundle Ollama or models. | You want a runnable `.exe` / ELF for local testing, no air-gap concerns. |
 | `scripts/run-all-tests.sh` / `.ps1` | Runs `pytest` against all four packages in sequence. | Anytime you want a quick green/red across the whole repo. |
+| `scripts/self-test-install.ps1` | Starts each **installed** app with the hidden `--self-test` flag (full start-up, then exit 0) and reports any that fail, with the traceback. | CI runs it on a Windows runner for every PR and before every release. Run it by hand when an install "won't open". |
 
 ### Build the air-gapped bundle (build operator)
 
@@ -74,7 +75,7 @@ These ship inside the bundle and aren't invoked from a source checkout. Template
 |---|---|
 | `Install-Suite.cmd` (Win) | Double-click shim that runs `install.ps1` with `-ExecutionPolicy Bypass` so no `Set-ExecutionPolicy` prompt is needed. |
 | `install.ps1` / `install.sh` | Verifies the SHA-256 manifest, atomic-swaps the bundle into a permanent location (`%LOCALAPPDATA%\Programs\InscriptionSuite\` or `~/.local/share/InscriptionSuite/`), creates a Start Menu / `.desktop` entry. |
-| `start-suite.ps1` / `start-suite.sh` | Daily launcher. Spawns the bundled Ollama on port 11435, asks which model to use this session, sets env vars, then lets the operator launch any of the three apps. |
+| `start-suite.ps1` / `start-suite.sh` | Launcher menu. Spawns the bundled Ollama on port 11435, asks which model to use this session, then lets the operator launch any of the three apps. Optional: the apps also find and start the bundled Ollama on their own, so starting `Inscription.exe` / `CaseForge.exe` / `CaseGuide.exe` directly works too. |
 
 ---
 

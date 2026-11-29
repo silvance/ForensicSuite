@@ -62,6 +62,13 @@ Closing the picker stops the bundled Ollama server. Re-run start-suite.ps1
 any time to bring it back up; the model question is asked again so you
 can switch without rebooting.
 
+The launcher is optional. Each app also finds the bundled AI engine on
+its own and starts it when first needed, so you can run
+Inscription\Inscription.exe, CaseForge\CaseForge.exe or
+CaseGuide\CaseGuide.exe directly (or pin them to the taskbar) and AI
+features work the same. Use the launcher when you want to choose
+between several bundled models for a session.
+
 Models bundled
 --------------
 

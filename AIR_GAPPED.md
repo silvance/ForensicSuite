@@ -226,38 +226,50 @@ Re-running `install.ps1` only replaces the binaries. User configuration
 
 ## How the runtime stitches together
 
-The launcher sets two environment variables before starting Ollama:
+The apps find the bundled AI engine **themselves**. A frozen app looks
+next to its own folder for `ollama\ollama.exe` and
+`models\manifests\registry.ollama.ai\library\`, and when it finds them
+it:
+
+- targets `http://127.0.0.1:11435/v1` instead of the built-in default,
+- defaults to the first model actually present in the bundle's store,
+- starts `ollama serve` on first AI use if nothing is answering on
+  that port yet (with `OLLAMA_MODELS` pointed at `<bundle>\models`),
+  and stops it again when the app that started it exits.
+
+So Inscription and CaseGuide work the same however they are started --
+from the launcher, a taskbar pin, a shortcut, or a double-click on the
+`.exe`. The logic lives in `suite_common/ollama_runtime.py` and is
+unit-tested; nothing about it depends on PowerShell.
+
+Port **11435** (not the Ollama default of 11434) keeps the bundled
+instance from colliding with or silently reusing a system-wide Ollama
+install on the same workstation -- in a forensic context, "did this
+rewrite come from our bundled model store?" needs to be unambiguous.
+
+The launcher (`start-suite.ps1`) is still there and still useful -- it
+is the one place to pick between several bundled models for a
+session -- but it is no longer load-bearing. It starts the same server
+on the same port and exports:
 
 ```powershell
-$env:OLLAMA_MODELS      = "<bundle>\models"
-$env:OLLAMA_HOST        = "127.0.0.1:11435"
 $env:SUITE_LLM_BASE_URL = "http://127.0.0.1:11435/v1"
+$env:SUITE_LLM_MODEL    = "<the model picked in the menu>"
 ```
 
-The launcher uses port **11435** rather than the Ollama default of
-11434 so the bundled instance never collides with or silently reuses
-a system-wide Ollama install on the same workstation -- in a forensic
-context, "did this rewrite come from our bundled model store?" needs
-to be unambiguous.
+Resolution order for both endpoint and model, most specific first:
 
-Then it spawns `<bundle>\ollama\ollama.exe serve` in the background and
-polls `http://127.0.0.1:11435/api/tags` until it answers 200. The apps
-read `SUITE_LLM_BASE_URL` from the launcher's environment, so they
-target the bundled instance without any per-user config change. A
-user who's pointed Settings at a different endpoint keeps that choice
-(env var only fills the unset default).
+1. An explicit choice saved in the app's Settings (the model field is
+   an editable dropdown populated from `/v1/models`).
+2. The launcher's environment variables, when the app was started
+   from the launcher.
+3. The bundle the app is running from (endpoint + first bundled model).
+4. The built-in default (`http://localhost:11434/v1`, `gemma4:latest`)
+   -- source checkouts and installs with no bundled runtime.
 
-When more than one model is bundled, the launcher walks
-`models\manifests\registry.ollama.ai\library\` to enumerate them, asks
-the operator which to use this session, and exports
-`SUITE_LLM_MODEL=<chosen>` before launching any app. Inscription and
-CaseGuide both honour that variable as their default — the user can
-still override per-app via Settings, where the model field is now an
-editable dropdown populated from `/v1/models`.
-
-Closing the launcher window stops the spawned Ollama process. The apps
-continue to run if launched, but their AI features will fail until you
-re-run `start-suite.ps1`.
+A server started by the launcher is stopped when the launcher quits; a
+server started by an app is stopped when that app exits. If the server
+goes away mid-session, the next AI request simply starts it again.
 
 ---
 

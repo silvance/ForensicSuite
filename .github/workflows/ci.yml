@@ -76,6 +76,43 @@ jobs:
       - name: Build all three .exe bundles
         run: .\build.ps1
 
+      # Building is not enough: the steps below push what was just
+      # built through the REAL install path and then START each
+      # installed app, on real Windows, for every pull request. Before
+      # this the installer only ran at release time and the .exe files
+      # never ran in CI at all, so anything Windows-specific was first
+      # found on an operator's workstation -- one release per guess.
+      - name: Stage lite bundle
+        shell: pwsh
+        run: .\scripts\stage-lite-bundle.ps1 -Destination "$env:RUNNER_TEMP\stage" -Tag "ci"
+
+      - name: Install the staged bundle (install.ps1)
+        shell: pwsh
+        run: |
+          $bundle = "$env:RUNNER_TEMP\stage\InscriptionSuite-Airgapped"
+          $target = "$env:RUNNER_TEMP\install-test"
+          # A throw inside install.ps1 (e.g. failed manifest verification)
+          # propagates as a terminating error and fails this step.
+          & "$bundle\install.ps1" -InstallRoot $target -Force
+          foreach ($f in @("Inscription\Inscription.exe", "CaseForge\CaseForge.exe", "CaseGuide\CaseGuide.exe", "start-suite.ps1", "enable-ai.ps1", "version.json")) {
+            if (-not (Test-Path (Join-Path $target $f))) { throw "Install is missing $f" }
+          }
+
+      - name: Start each installed app (--self-test)
+        shell: pwsh
+        run: .\scripts\self-test-install.ps1 -InstallRoot "$env:RUNNER_TEMP\install-test"
+
+      # Upgrade path: install again over the top of the existing copy.
+      # This is the path that kept failing in the field (stage, swap,
+      # post-install verification against a previous install).
+      - name: Re-install over the existing install (upgrade path)
+        shell: pwsh
+        run: |
+          $bundle = "$env:RUNNER_TEMP\stage\InscriptionSuite-Airgapped"
+          $target = "$env:RUNNER_TEMP\install-test"
+          & "$bundle\install.ps1" -InstallRoot $target -Force
+          .\scripts\self-test-install.ps1 -InstallRoot $target
+
       - name: Upload Inscription
         uses: actions/upload-artifact@v4
         with:
